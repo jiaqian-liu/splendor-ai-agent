@@ -42,7 +42,9 @@ class Splendor:
 			#BUYING RESERVED CARDS
 			3,
 
-			#TOKEN RETURNING
+			# TODO: Current return action space reuses pick token combinations.
+			# This misses valid return cases like returning 2 of one color + 1 of another.
+			# Later improvement: define a separate return action space based on token count combinations.
 			sum(len(i) for i in self.pick_tokens.values()),
 
 			#EMPTY MOVE
@@ -156,7 +158,15 @@ class Splendor:
 		elif action == 'reserve':
 			card_to_reserve = move[action]
 			if not self.can_reserve(card_to_reserve):
-				assert False, 'invalid action you can\'t reserve this card'
+				this_reservations = self.players[self.current_player]['reservations']
+				in_board = False
+				try:
+					in_board = self.card_to_colors(card_to_reserve) in self.show_cards()
+				except Exception:
+					in_board = False
+				assert False, 'invalid action reserve card; reservations={}, gold={}, in_board={}'.format(
+					len(this_reservations), self.tokens['gold'], in_board
+				)
 
 			self.reserve(card_to_reserve)
 
@@ -200,17 +210,42 @@ class Splendor:
 
 		self.return_tokens = False
 
+	def _card_row(self, card):
+		# Card can be passed either as one-row DataFrame or as Series.
+		if isinstance(card, pd.DataFrame):
+			if len(card) == 0:
+				assert False, 'empty card DataFrame'
+			return card.iloc[0]
+
+		if isinstance(card, pd.Series):
+			return card
+
+		assert False, 'invalid card type'
+
+	def _card_index(self, card):
+		if isinstance(card, pd.DataFrame):
+			if len(card.index) == 0:
+				assert False, 'card has no index'
+			return card.index.tolist()[0]
+
+		if isinstance(card, pd.Series):
+			if card.name is None:
+				assert False, 'card Series has no index name'
+			return card.name
+
+		assert False, 'invalid card type'
+
 	def remove_card(self, card):
-		if int(card['tier']) == 1:
-			card_idx = card.index.tolist()[0]
+		card_row = self._card_row(card)
+		card_idx = self._card_index(card)
+
+		if int(card_row['tier']) == 1:
 			self.tier1 = self.tier1.drop(card_idx)
 
-		elif int(card['tier']) == 2:
-			card_idx = card.index.tolist()[0]
+		elif int(card_row['tier']) == 2:
 			self.tier2 = self.tier2.drop(card_idx)
 
-		elif int(card['tier']) == 3:
-			card_idx = card.index.tolist()[0]
+		elif int(card_row['tier']) == 3:
 			self.tier3 = self.tier3.drop(card_idx)
 
 		else:
@@ -222,7 +257,8 @@ class Splendor:
 
 	def card_to_colors(self, card):
 		# Returns neccesary tokens for this card separated by comas
-		return ','.join(str(int(card[c])) for c in self.colors)
+		card_row = self._card_row(card)
+		return ','.join(str(int(card_row[c])) for c in self.colors)
 
 	def show_cards(self):
 		# Returns string versions of all visible cards on board
@@ -230,9 +266,9 @@ class Splendor:
 		shown_tier2 = self.tier2[-min(4, len(self.tier2)):].reset_index(drop=True)
 		shown_tier3 = self.tier3[-min(4, len(self.tier3)):].reset_index(drop=True)
 
-		str_tier1 = [self.card_to_colors(shown_tier1.ix[i]) for i in range(len(shown_tier1))]
-		str_tier2 = [self.card_to_colors(shown_tier2.ix[i]) for i in range(len(shown_tier2))]
-		str_tier3 = [self.card_to_colors(shown_tier3.ix[i]) for i in range(len(shown_tier3))]
+		str_tier1 = [self.card_to_colors(shown_tier1.iloc[i]) for i in range(len(shown_tier1))]
+		str_tier2 = [self.card_to_colors(shown_tier2.iloc[i]) for i in range(len(shown_tier2))]
+		str_tier3 = [self.card_to_colors(shown_tier3.iloc[i]) for i in range(len(shown_tier3))]
 
 		return str_tier1 + str_tier2 + str_tier3
 
@@ -244,9 +280,10 @@ class Splendor:
 	def can_afford(self, card):
 		str_cards = self.show_cards()
 		str_reservations = self.show_reservations()
+		card_row = self._card_row(card)
 
 		# Check if requested card is in shown cards or current player reservations
-		if not any(self.card_to_colors(card) in i for i in str_cards + str_reservations):
+		if not any(self.card_to_colors(card) == i for i in str_cards + str_reservations):
 			return False
 
 		# Current player assets
@@ -254,8 +291,8 @@ class Splendor:
 		cards = self.players[self.current_player]['cards']
 
 		# Tokens needed to buy this card by current player
-		token_diff = [tokens[i] + cards[i] - card[i] for i in self.colors]
-		missing_tokens = abs(sum(i.values[0] for i in token_diff if i.values[0] < 0))
+		token_diff = [tokens[i] + cards[i] - int(card_row[i]) for i in self.colors]
+		missing_tokens = abs(sum(i for i in token_diff if i < 0))
 
 		# Check if player has enough tokens to buy this card
 		if self.players[self.current_player]['tokens']['gold'] >= missing_tokens:
@@ -264,12 +301,14 @@ class Splendor:
 		return False
 
 	def buy(self, card):
+		card_row = self._card_row(card)
+
 		# If this card was reserved
 		if self.card_to_colors(card) in self.show_reservations():
 			self.players[self.current_player]['tokens']['gold'] += 1
 			reservations = self.players[self.current_player]['reservations']
-			idx = card.index.tolist()[0]
-			idxes = [i.index.tolist()[0] for i in reservations]
+			idx = self._card_index(card)
+			idxes = [self._card_index(i) for i in reservations]
 			to_pop = idxes.index(idx)
 			self.players[self.current_player]['reservations'].pop(to_pop)
 		
@@ -282,10 +321,10 @@ class Splendor:
 			this_cards = self.players[self.current_player]['cards'][color]
 
 			# If player doesnt have more cards of this color than needed
-			if int(card[color]) > this_cards:
+			if int(card_row[color]) > this_cards:
 
 				# Subtract missing tokens of this color from player and put it back on the board
-				necessary_tokens = int(card[color]) - this_cards
+				necessary_tokens = int(card_row[color]) - this_cards
 				self.players[self.current_player]['tokens'][color] -= necessary_tokens
 				self.tokens[color] += necessary_tokens
 
@@ -303,9 +342,9 @@ class Splendor:
 					self.tokens[color] += this_tokens
 
 		# Add card power (color) to player arsenal and card value to player score
-		card_color = self.colors[int(card['type'])-1]
+		card_color = self.colors[int(card_row['type'])-1]
 		self.players[self.current_player]['cards'][card_color] += 1
-		self.players[self.current_player]['score'] += int(card['value'])
+		self.players[self.current_player]['score'] += int(card_row['value'])
 
 	def can_pick(self, tokens):
 		# Unindexed amouns of certain tokens to pick
@@ -369,9 +408,10 @@ class Splendor:
 		# Check if player that moved as the last could gain any nobleman
 		this_cards = self.players[self.current_player]['cards']
 		for nobleman in range(len(self.nobles)):
-			this_nobleman = self.nobles[nobleman: nobleman+1]
+			this_nobleman = self.nobles.iloc[nobleman: nobleman+1]
+			nobleman_row = self._card_row(this_nobleman)
 			for color in self.colors:
-				if this_cards[color] < int(this_nobleman[color]):
+				if this_cards[color] < int(nobleman_row[color]):
 					break
 
 			# Player can receive at most 1 nobel at each round which gives him 3 points
@@ -423,21 +463,21 @@ class Splendor:
 			#shown_tier3 = self.tier3[:min(4, len(self.tier3))]
 
 			for card in range(len(shown_tier1)):
-				this_card = shown_tier1[card: card+1]
+				this_card = shown_tier1.iloc[card: card+1]
 				if self.can_afford(this_card):
 					return_nodes[30 + card*2] = 1
 				if can_reserve:
 					return_nodes[31 + card*2] = 1
 
 			for card in range(len(shown_tier2)):
-				this_card = shown_tier2[card: card+1]
+				this_card = shown_tier2.iloc[card: card+1]
 				if self.can_afford(this_card):
 					return_nodes[38 + card*2] = 1
 				if can_reserve:
 					return_nodes[39 + card*2] = 1
 
 			for card in range(len(shown_tier3)):
-				this_card = shown_tier3[card: card+1]
+				this_card = shown_tier3.iloc[card: card+1]
 				if self.can_afford(this_card):
 					return_nodes[46 + card*2] = 1
 				if can_reserve:
