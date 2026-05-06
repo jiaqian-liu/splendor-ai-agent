@@ -13,7 +13,7 @@ import itertools as it
 import matplotlib.pyplot as plt
 
 from keras.models import Sequential
-from keras.engine import InputLayer
+from keras.layers import InputLayer
 from keras.layers import Dense
 from keras.models import model_from_json
 from keras.layers import LeakyReLU
@@ -21,6 +21,7 @@ from keras.layers import LeakyReLU
 import json
 import time
 import math
+import traceback
 from copy import deepcopy
 from pprint import pprint
 from datetime import datetime
@@ -70,7 +71,6 @@ input_nodes = sum([
 		1		# Score
 	])
 ])
-#input_nodes = 966
 input_nodes = 1312
 
 output_nodes = 88
@@ -367,18 +367,21 @@ def step(move, state, env, print_move=False):
 
 	elif move in range(30, 54):
 		move -= 30
+		shown_tier1 = env.tier1[-min(4, len(env.tier1)):]
+		shown_tier2 = env.tier2[-min(4, len(env.tier2)):]
+		shown_tier3 = env.tier3[-min(4, len(env.tier3)):]
 
 		if move in range(8):
 			idx = int(move/2)
-			card = state['tier1'][idx: idx + 1]
+			card = shown_tier1.iloc[idx: idx + 1]
 		elif move in range(8, 16):
 			move -= 8
 			idx = int(move/2)
-			card = state['tier2'][idx: idx + 1]
+			card = shown_tier2.iloc[idx: idx + 1]
 		elif move in range(16, 24):
 			move -= 16
 			idx = int(move/2)
-			card = state['tier3'][idx: idx + 1]
+			card = shown_tier3.iloc[idx: idx + 1]
 
 		if move % 2 == 0:
 			# Buy card
@@ -388,7 +391,7 @@ def step(move, state, env, print_move=False):
 			move = {'reserve': card}
 
 	elif move in range(54, 57):
-		card = state['players'][0]['reservations'][move-54]
+		card = env.players[env.current_player]['reservations'][move-54]
 		move = {'buy': card}
 
 	elif move in range(57, 87):
@@ -450,7 +453,7 @@ def avaliable_outputs3(state, env):
 					return_nodes[idx] = 1
 
 	this_card = state['tier1'][:1]
-	if self.can_afford(this_card):
+	if env.can_afford(this_card):
 		return_nodes[10] = 1
 	return_nodes[11] = 1
 	return_nodes[12] = 1
@@ -644,10 +647,11 @@ if __name__ == '__main__':
 				a = choose_action(s, model, env)
 				try:
 					new_s = step(a, s, env)
-				except:
+				except Exception as e:
 					PrintBoard.print_state(s, game_round, 0)
-					step(a, s, env, True)
-					exit('exiting')
+					print('Training step failed for main model action:', a)
+					print(traceback.format_exc())
+					raise e
 
 				if not new_s['return_tokens']:
 					break
@@ -660,10 +664,11 @@ if __name__ == '__main__':
 					dumb_a = choose_action(new_s, dumb_model, env)
 					try:
 						new_s = step(dumb_a, new_s, env)
-					except:
+					except Exception as e:
 						PrintBoard.print_state(new_s, game_round, idx)
-						step(dumb_a, new_s, env, True)
-						exit('exiting')
+						print('Training step failed for opponent action:', dumb_a)
+						print(traceback.format_exc())
+						raise e
 
 					if not new_s['return_tokens']:
 						break
