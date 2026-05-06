@@ -23,15 +23,15 @@ def get_card(card_idx):
 	if card_idx in s['tier1'].index:
 		idxs = s['tier1'].index.tolist()
 		idx = idxs.index(card_idx)
-		return s['tier1'][idx:idx+1]
+		return s['tier1'].iloc[idx:idx+1]
 	elif card_idx in s['tier2'].index:
 		idxs = s['tier2'].index.tolist()
 		idx = idxs.index(card_idx)
-		return s['tier2'][idx:idx+1]
+		return s['tier2'].iloc[idx:idx+1]
 	elif card_idx in s['tier3'].index:
 		idxs = s['tier3'].index.tolist()
 		idx = idxs.index(card_idx)
-		return s['tier3'][idx:idx+1]
+		return s['tier3'].iloc[idx:idx+1]
 	elif any(card_idx in i.index for i in player_reservations):
 		reservation = [i for i in player_reservations if card_idx in i.index][0]
 		return reservation

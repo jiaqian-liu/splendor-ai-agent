@@ -1,25 +1,7 @@
-Splendor AI [![PyPI](https://img.shields.io/pypi/pyversions/Django.svg?style=plastic)](https://github.com/filipmlynarski/splendor-ai)
-===========
-This project contain code to train a model to play board game Splendor.
+# Splendor AI Agent
 
-Installation
-------------
-```
-git clone https://github.com/filipmlynarski/splendor-ai.git
-sudo apt-get install python3-tk
-pip3 install -r requirements.txt
-```
+A research and development project for building AI agents that play the board game Splendor.
 
-Train model
------------
-```
-cd splendor_ai
-python3 train_model.py model_name
-```
+This repository is based on the open-source project "splendor-ai" by Filip Młynarski, and extends it with compatibility fixes, code cleanup, and future agent-oriented development.
 
-Try Playing Yourself
------------
-```
-python3 interactive_splendor.py p model_name
-```
-![alt text](https://raw.githubusercontent.com/filipmlynarski/splendor-ai/master/interactive_splendor.png)
+The long-term goal of this project is to build, train, evaluate, and improve decision-making agents for Splendor.
