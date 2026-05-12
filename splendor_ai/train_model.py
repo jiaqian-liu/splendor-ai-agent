@@ -13,17 +13,13 @@ import itertools as it
 import matplotlib.pyplot as plt
 
 from keras.models import Sequential
-from keras.layers import InputLayer
 from keras.layers import Dense
-from keras.models import model_from_json
-from keras.layers import LeakyReLU
 
 import json
 import time
 import math
 import traceback
 from copy import deepcopy
-from pprint import pprint
 from datetime import datetime
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
@@ -51,7 +47,6 @@ pick_tokens['3'] = list(it.combinations([0,1,2,3,4], 3))
 pick_tokens['2'] = list(it.combinations([0,1,2,3,4], 2))
 pick_tokens['doubles'] = [0,1,2,3,4]
 pick_tokens['1'] = [0,1,2,3,4]
-#pick_tokens['0'] = [-1]
 
 input_nodes = sum([
 	#========
@@ -74,35 +69,6 @@ input_nodes = sum([
 input_nodes = 1312
 
 output_nodes = 88
-output_nodes = 13
-
-'''
-def print_players(players):
-	for idx in range(len(players)):
-		print('player' + str(idx+1))
-		pprint(players[idx])
-		print()
-
-def print_state(state, clear=True):
-	if clear:
-		os.system('clear')
-
-	columns_to_show = [
-		'value',
-		'type'
-	] + env.colors
-	print(str(state['tier3'][columns_to_show]).splitlines()[0])
-	for i in str(state['tier3'][columns_to_show]).splitlines()[1:]: print(i)
-	for i in str(state['tier2'][columns_to_show]).splitlines()[1:]: print(i)
-	for i in str(state['tier1'][columns_to_show]).splitlines()[1:]: print(i)
-	print(	'T1 hidden cards: ' + str(state['hidden_t1']) + 
-			'\tT2 hidden cards: ' + str(state['hidden_t2']) + 
-			'\tT3 hidden cards: ' + str(state['hidden_t3']))
-	print('Boards tokens: ' + str(state['tokens']))
-	print('Nobels:\n' + state['nobles'].to_string(index=False))
-	print()
-	print_players(state['players'])
-'''
 
 def state_to_nodes(state):
 	return_nodes = np.zeros(input_nodes)
@@ -160,127 +126,7 @@ def state_to_nodes(state):
 
 		return_nodes[begin+44] = state['players'][player]['score']
 
-	'''print_state(state)
-	
-	print('GAME TOKENS')
-	print(return_nodes[:6])
-
-	print('CARDS')
-	for node_card in range(int(84/7)):
-		print(return_nodes[6 + node_card*7: 6 + (node_card+1) * 7])
-
-	print('NOBELS')
-	print(return_nodes[90:115])
-
-	print('HIDDEN CARDS')
-	print(return_nodes[115:118])
-
-	print('PLAYERS')
-	print(return_nodes[118:150])
-	1/0'''
 	return return_nodes
-
-def state_to_nodes2(state):
-	return_nodes = np.zeros(input_nodes)
-
-	return_nodes[:40] = tokens_to_vector(state['tokens'])
-
-	players_cards = []
-	for player in state['players']:
-		tokens_with_keys = sorted(player['tokens'].items(), key=lambda x: x[0])
-		players_cards.append([i[1] for i in tokens_with_keys if i[0] != 'gold'])
-	players_cards[0] = [1,1,1,1,1]
-	tier1 = [i[1:] for i in state['tier1'].values]
-	if len(tier1) > 0:
-		tier1 = np.concatenate(tier1, axis=0)
-		#tier1 = subtract_cards(tier1, players_cards[0])
-		tier1 = tier_to_vector(tier1)
-
-		return_nodes[6:6+len(tier1)] = tier1
-
-	tier2 = [i[1:] for i in state['tier2'].values]
-	if len(tier2) > 0:
-		tier2 = np.concatenate(tier2, axis=0)
-		#tier2 = subtract_cards(tier2, players_cards[0])
-		tier2 = tier_to_vector(tier2)
-
-		return_nodes[170:170+len(tier2)] = tier2
-	
-	tier3 = [i[1:] for i in state['tier3'].values]
-	if len(tier3) > 0:
-		tier3 = np.concatenate(tier3, axis=0)
-		#tier3 = subtract_cards(tier3, players_cards[0])
-		tier3 = tier_to_vector(tier3)
-
-		return_nodes[334:334+len(tier3)] = tier3
-
-	nobles = state['nobles'].values
-	if len(nobles) > 0:
-		nobles = np.concatenate(nobles, axis=0)
-		#nobles = subtract_cards(nobles, players_cards[0], nobles=True)
-		nobles = nobles_to_vector(nobles)
-
-		return_nodes[498:498+len(nobles)] = nobles
-
-	for player in range(4):
-		begin = 662 + player*76
-		
-		return_nodes[begin: begin+40] = tokens_to_vector(state['players'][player]['tokens'])
-		return_nodes[begin+40: begin+75] = tokens_to_vector(state['players'][player]['cards'])
-
-		'''
-		for idx, i in enumerate(state['players'][player]['reservations']):
-			this_begin = begin+75+idx*37
-			this_reservation = i.values.tolist()[0][1:]
-			this_reservation = card_to_vector(this_reservation)
-
-			return_nodes[this_begin: this_begin+37] = this_reservation
-		'''
-		return_nodes[begin+75] = state['players'][player]['score']
-
-	return return_nodes
-
-def state_to_nodes3(state):
-	return_nodes = np.zeros((input_nodes))
-
-	sorted_tokens = [value for (key, value) in sorted(list(state['players'][0]['tokens'].items()))]
-	return_nodes[:6] = sorted_tokens
-
-	tier1 = [i[1:] for i in state['tier1'].values]
-	tier1 = np.concatenate(tier1, axis=0)
-	tier1 = tier_to_vector(tier1)
-
-	return_nodes = tier1[6:13]
-	print(return_nodes)
-	return return_nodes
-
-def subtract_cards(tier, cards, nobles=False):
-	zeros = np.zeros((len(tier)))
-	piece_size, start = 5, 2
-	if nobles:
-		piece_size, start = 5, 0
-
-	for i in range(0, len(tier), piece_size+start):
-		tier[i+start: i+start+piece_size] -= cards
-	tier = np.maximum(tier, zeros, casting='unsafe', dtype=int)
-	
-	return tier
-
-def nobles_to_vector(nobles):
-	return_nobles = np.zeros((5 * 7 * 5))
-
-	for i in range(5):
-		nobel = nobles[i*5: i*5 + 5]
-
-		nobel_idx = i*35
-		return_nobles[nobel_idx: nobel_idx+35] = tokens_to_vector(nobel)
-
-	return return_nobles
-
-def card_to_vector(card):
-	return_card = np.zeros((37))
-	return_card[:2] = card[:2]
-	return_card[2:37] = tokens_to_vector(card[2:])
 
 def card_to_vector2(card):
 	return_card = np.zeros((11))
@@ -299,18 +145,6 @@ def tier_to_vector2(tier):
 		return_tier[card_idx] = card[0]
 		return_tier[card_idx + card[1]] = 1
 		return_tier[card_idx+6: card_idx+11] = card[2:]
-
-	return return_tier
-
-def tier_to_vector(tier):
-	return_tier = np.zeros((41 * 4))
-
-	for i in range(len(tier)//7):
-		card = tier[i*7: i*7 + 7]
-		card_idx = i*41
-		return_tier[card_idx] = card[0]
-		return_tier[card_idx + card[1]] = 1
-		return_tier[card_idx+6: card_idx+41] = tokens_to_vector(card[2:])
 
 	return return_tier
 
@@ -424,42 +258,6 @@ def step(move, state, env, print_move=False):
 		return
 	return env.move(move)
 
-def step3(move, state, env, print_move=False):
-	COLORS = env.colors
-
-	if move in range(10):
-		combination = pick_tokens['3'][move]
-		tokens = combination_to_tokens(combination)
-		move = {'pick': tokens}
-
-	elif move == 10:
-		card = state['tier1'][:1]
-		move = {'buy': card}
-
-	else:
-		card = state['tier1'][:1]
-		move = {'reserve': card}
-
-	return env.move(move)
-
-def avaliable_outputs3(state, env):
-	return_nodes = np.zeros(output_nodes)
-	player_tokens = state['players'][0]['tokens']
-
-	if not state['return_tokens']:
-		if sum(player_tokens.values()) <= 7:
-			for idx, combination in enumerate(pick_tokens['3']):
-				if all(state['tokens'][env.colors[i]] >= 1 for i in combination):
-					return_nodes[idx] = 1
-
-	this_card = state['tier1'][:1]
-	if env.can_afford(this_card):
-		return_nodes[10] = 1
-	return_nodes[11] = 1
-	return_nodes[12] = 1
-
-	return return_nodes
-
 def choose_action(s, model, env):
 	aval_vector = env.avaliable_outputs()
 	if sum(aval_vector) != 1:
@@ -495,39 +293,22 @@ def reward(state, last_state):
 	return -.4
 
 def dump_model(model, model_name):
-	# serialize model to JSON
-	#model_json = model.to_json()
-	#with open(abspath + model_name + ".json", "w") as json_file:
-	#	json_file.write(model_json)
-	
 	# serialize weights to HDF5
 	model.save_weights(abspath + 'brains/' + model_name + ".h5")
 	print("Saved model to disk {}".format(abspath + 'brains/' + model_name))
 
 def load_model(model_name):
-	# load json and create model
-	#print("Loading model from disk {}".format(abspath + model_name))
-	#json_file = open(abspath + model_name + '.json', 'r')
-	#loaded_model_json = json_file.read()
-	#json_file.close()
-	#loaded_model = model_from_json(loaded_model_json)
 	hidden_layer_size = int((input_nodes+output_nodes) / 2)
 	loaded_model = Sequential()
 
-	# Input Layer
-	#loaded_model.add(InputLayer(batch_input_shape=(1, input_nodes)))
 	loaded_model.add(Dense(input_nodes, activation='linear', input_dim=input_nodes))
 
-	# Hidden layers
 	loaded_model.add(Dense(input_nodes, activation='sigmoid'))
-	#loaded_model.add(LeakyReLU(alpha=.001))
 	loaded_model.add(Dense(hidden_layer_size, activation='sigmoid'))
 	loaded_model.add(Dense(hidden_layer_size, activation='sigmoid'))
 
-	# Output layer
 	loaded_model.add(Dense(output_nodes, activation='linear'))
 
-	# load weights and compile model
 	loaded_model.load_weights(abspath + 'brains/' + model_name + ".h5")
 	loaded_model.compile(loss='mse', optimizer='adam', metrics=['mae'])
 
@@ -536,17 +317,12 @@ def load_model(model_name):
 def create_model(hidden_layer_size, output_nodes):
 	model = Sequential()
 	
-	# Input Layer
-	#model.add(InputLayer(batch_input_shape=(1, input_nodes)))
 	model.add(Dense(input_nodes, activation='linear', input_dim=input_nodes))
 	
-	# Hidden Layers
 	model.add(Dense(input_nodes, activation='sigmoid'))
-	#model.add(LeakyReLU(alpha=.001))
 	model.add(Dense(hidden_layer_size, activation='sigmoid'))
 	model.add(Dense(hidden_layer_size, activation='sigmoid'))
 	
-	# Output layer
 	model.add(Dense(output_nodes, activation='linear'))
 	
 	model.compile(loss='mse', optimizer='adam', metrics=['mae'])
