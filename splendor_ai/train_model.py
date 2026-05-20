@@ -12,8 +12,9 @@ import numpy as np
 import itertools as it
 import matplotlib.pyplot as plt
 
-from keras.models import Sequential
-from keras.layers import Dense
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense
+from tensorflow.keras.optimizers import Adam
 
 import json
 import time
@@ -297,35 +298,26 @@ def dump_model(model, model_name):
 	model.save_weights(abspath + 'brains/' + model_name + ".h5")
 	print("Saved model to disk {}".format(abspath + 'brains/' + model_name))
 
-def load_model(model_name):
-	hidden_layer_size = int((input_nodes+output_nodes) / 2)
-	loaded_model = Sequential()
+def load_model(model_name, input_nodes, output_nodes, abspath):
+	hidden_layer_size = int((input_nodes + output_nodes) / 2)
+	loaded_model = create_model(hidden_layer_size, input_nodes, output_nodes)
 
-	loaded_model.add(Dense(input_nodes, activation='linear', input_dim=input_nodes))
-
-	loaded_model.add(Dense(input_nodes, activation='sigmoid'))
-	loaded_model.add(Dense(hidden_layer_size, activation='sigmoid'))
-	loaded_model.add(Dense(hidden_layer_size, activation='sigmoid'))
-
-	loaded_model.add(Dense(output_nodes, activation='linear'))
-
-	loaded_model.load_weights(abspath + 'brains/' + model_name + ".h5")
-	loaded_model.compile(loss='mse', optimizer='adam', metrics=['mae'])
+	weights_path = os.path.join(abspath, 'brains', model_name + '.h5')
+	loaded_model.load_weights(weights_path)
 
 	return loaded_model
 
-def create_model(hidden_layer_size, output_nodes):
+def create_model(hidden_layer_size, input_nodes, output_nodes):
 	model = Sequential()
 	
-	model.add(Dense(input_nodes, activation='linear', input_dim=input_nodes))
+	model.add(Dense(input_nodes, activation='relu', input_dim=input_nodes))
 	
-	model.add(Dense(input_nodes, activation='sigmoid'))
-	model.add(Dense(hidden_layer_size, activation='sigmoid'))
-	model.add(Dense(hidden_layer_size, activation='sigmoid'))
+	model.add(Dense(input_nodes, activation='relu'))
+	model.add(Dense(hidden_layer_size, activation='relu'))
 	
 	model.add(Dense(output_nodes, activation='linear'))
 	
-	model.compile(loss='mse', optimizer='adam', metrics=['mae'])
+	model.compile( optimizer=Adam(learning_rate=0.001), loss='mse' )
 	return model
 
 def save(brains_json):
@@ -355,8 +347,8 @@ if __name__ == '__main__':
 		print('loading model "{}"'.format(model_name))
 		h5_path = brains_info[model_name]['h5_path']
 
-		model = load_model(model_name)
-		dumb_models = [load_model(model_name) for _ in range(4)]
+		model = load_model(model_name, input_nodes, output_nodes, abspath)
+		dumb_models = [load_model(model_name, input_nodes, output_nodes, abspath) for _ in range(4)]
 
 	else:
 		print('creating model "{}"'.format(model_name))
@@ -378,8 +370,8 @@ if __name__ == '__main__':
 
 				brains_info[model_name][arg_idx] = type(current_argument)(argument)
 
-		model = create_model(hidden_layer_size, output_nodes)
-		dumb_models = [create_model(hidden_layer_size, output_nodes) for _ in range(4)]
+		model = create_model(hidden_layer_size, input_nodes, output_nodes)
+		dumb_models = [create_model(hidden_layer_size, input_nodes, output_nodes) for _ in range(4)]
 		save(brains_info)
 
 	this_brain = brains_info[model_name]
@@ -506,7 +498,7 @@ if __name__ == '__main__':
 		
 		if i%this_brain['renew_dumb_ai'] == 0 and i != 0:
 			dump_model(model, model_name)
-			dumb_models = [load_model(model_name) for _ in range(4)]
+			dumb_models = [load_model(model_name, input_nodes, output_nodes, abspath) for _ in range(4)]
 			this_brain['episodes_done'] = i
 
 			brains_info[model_name] = this_brain
